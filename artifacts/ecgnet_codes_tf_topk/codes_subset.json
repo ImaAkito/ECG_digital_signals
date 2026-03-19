@@ -1,0 +1,41 @@
+{
+  "min_code_count": 300,
+  "keep_idx": [
+    0,
+    9,
+    11,
+    12,
+    17,
+    18,
+    27,
+    28,
+    34,
+    35,
+    36,
+    37,
+    43,
+    45,
+    46,
+    47,
+    54
+  ],
+  "keep_codes": [
+    "1AVB",
+    "ASMI",
+    "CLBBB",
+    "CRBBB",
+    "ILMI",
+    "IMI",
+    "IRBBB",
+    "ISCAL",
+    "ISC_",
+    "IVCD",
+    "LAFB",
+    "LAO/LAE",
+    "LVH",
+    "NDT",
+    "NORM",
+    "NST_",
+    "PVC"
+  ]
+}

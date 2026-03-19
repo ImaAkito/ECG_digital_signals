@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ECG Diagnostic Explainability</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --panel: #ffffff;
+      --border: #d9e1ec;
+      --text: #1b2b40;
+      --muted: #667791;
+      --accent: #2f6bff;
+    }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .container {
+      max-width: 1680px;
+      margin: 0 auto;
+      padding: 18px;
+    }
+    .header {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 10px;
+    }
+    input[type="file"], input[type="number"], button {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #fff;
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: 0;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 14px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      min-height: 540px;
+    }
+    .pred-item {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      margin-bottom: 6px;
+    }
+    .pred-item:hover {
+      background: #f2f6ff;
+      border-color: #d2e0ff;
+    }
+    .pred-item.active {
+      background: #eaf1ff;
+      border-color: #bdd1ff;
+    }
+    .muted { color: var(--muted); }
+    .status {
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #edf2ff;
+      color: #33425f;
+      border: 1px solid #d7e2ff;
+      min-height: 20px;
+    }
+    .status.error {
+      background: #fff1f1;
+      color: #8a2e2e;
+      border-color: #ffd0d0;
+    }
+    .status.ok {
+      background: #effbf3;
+      color: #1f6c3f;
+      border-color: #c9f0d7;
+    }
+    .image-box {
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      overflow: hidden;
+      min-height: 380px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+    }
+    .image-box img {
+      width: 100%;
+      height: auto;
+      display: none;
+    }
+    .notes {
+      background: #f8fbff;
+      border: 1px solid #d8e7ff;
+      border-radius: 8px;
+      padding: 10px;
+      margin-top: 8px;
+    }
+    @media (max-width: 1200px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h2 style="margin:0">ECG Diagnostic Explainability</h2>
+      <div class="muted" style="margin-top:4px">
+        Загрузите запись ЭКГ и получите top‑K диагнозов с визуальными и текстовыми объяснениями.<br>
+        Поддерживаемые форматы: <b>WFDB (.hea + .dat)</b>, <b>.zip</b>, <b>.npy</b>, <b>.csv</b>
+      </div>
+      <div class="controls">
+        <input type="file" id="fileInput" accept=".hea,.dat,.zip,.npy,.csv" multiple />
+        <label>Top‑K: <input type="number" id="topk" value="3" min="1" max="10" style="width:70px" /></label>
+        <button id="analyzeBtn">Анализировать</button>
+        <span id="status" class="status">Готов к анализу</span>
+      </div>
+    </div>
+
+    <div class="layout">
+      <div class="panel">
+        <h3 style="margin-top:0">Диагнозы</h3>
+        <div id="predList" class="muted">Нет данных</div>
+      </div>
+
+      <div class="panel">
+        <h3 id="diagTitle" style="margin-top:0">Выберите диагноз</h3>
+        <div id="diagProb" class="muted"></div>
+        <p id="diagText"></p>
+        <div class="notes">
+          <b>Топ-отведения:</b> <span id="diagLeads"></span><br />
+          <b>Глобальные интервалы:</b> <span id="diagIntervals"></span><br />
+          <b>Комментарии по отведениям:</b>
+          <ul id="diagNotes" style="margin:6px 0 0 18px"></ul>
+        </div>
+        <div class="image-box">
+          <img id="diagImage" alt="ECG plot" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const fileInput = document.getElementById('fileInput');
+    const topkInput = document.getElementById('topk');
+    const statusEl = document.getElementById('status');
+
+    const predList = document.getElementById('predList');
+    const diagTitle = document.getElementById('diagTitle');
+    const diagProb = document.getElementById('diagProb');
+    const diagText = document.getElementById('diagText');
+    const diagLeads = document.getElementById('diagLeads');
+    const diagIntervals = document.getElementById('diagIntervals');
+    const diagNotes = document.getElementById('diagNotes');
+    const diagImage = document.getElementById('diagImage');
+
+    let payload = null;
+
+    function setStatus(text, mode = '') {
+      statusEl.textContent = text;
+      statusEl.className = `status ${mode}`.trim();
+    }
+
+    function fmtIntervals(items) {
+      if (!items || items.length === 0) return '—';
+      return items.map(v => `${v[0].toFixed(2)}–${v[1].toFixed(2)} c`).join(', ');
+    }
+
+    function selectCode(code) {
+      if (!payload) return;
+      const p = payload.predictions.find(x => x.code === code);
+      const e = payload.explanations[code];
+      if (!p || !e) return;
+
+      const desc = e.code_description || code;
+      diagTitle.textContent = desc !== code ? `${code} — ${desc}` : code;
+      diagProb.textContent = `Абсолютная вероятность: ${p.prob_percent.toFixed(1)}% | Относительно top‑K: ${p.relative_topk_percent.toFixed(1)}%`;
+      diagText.textContent = e.text || '';
+      diagLeads.textContent = (e.top_leads || []).join(', ');
+      diagIntervals.textContent = fmtIntervals(e.intervals_sec_global || []);
+      diagImage.style.display = 'block';
+      diagImage.src = payload.images[code];
+      diagNotes.innerHTML = '';
+      for (const n of (e.lead_notes || [])) {
+        const li = document.createElement('li');
+        li.textContent = n;
+        diagNotes.appendChild(li);
+      }
+
+      for (const el of document.querySelectorAll('.pred-item')) {
+        el.classList.toggle('active', el.dataset.code === code);
+      }
+    }
+
+    function renderPredictions() {
+      if (!payload || !payload.predictions || payload.predictions.length === 0) {
+        predList.textContent = 'Нет данных';
+        return;
+      }
+      predList.innerHTML = '';
+      for (const p of payload.predictions) {
+        const el = document.createElement('div');
+        el.className = 'pred-item';
+        el.dataset.code = p.code;
+        const desc = (payload.explanations[p.code] || {}).code_description || p.code;
+        const label = desc !== p.code ? `${p.code} (${desc})` : p.code;
+        el.textContent = `${label} — ${p.prob_percent.toFixed(1)}%`;
+        el.onclick = () => selectCode(p.code);
+        predList.appendChild(el);
+      }
+      selectCode(payload.predictions[0].code);
+    }
+
+    analyzeBtn.onclick = async () => {
+      const selectedFiles = fileInput.files;
+      if (!selectedFiles || selectedFiles.length === 0) {
+        setStatus('Выберите файл(ы) ЭКГ.', 'error');
+        return;
+      }
+      const fd = new FormData();
+      for (let i = 0; i < selectedFiles.length; i++) {
+        fd.append('files', selectedFiles[i]);
+      }
+      fd.append('topk', topkInput.value || '3');
+      setStatus('Выполняется анализ...');
+      try {
+        const resp = await fetch('/api/analyze', { method: 'POST', body: fd });
+        if (!resp.ok) {
+          let txt = await resp.text();
+          try {
+            const j = JSON.parse(txt);
+            const d = j.detail;
+            if (typeof d === 'string') txt = d;
+            else if (Array.isArray(d)) txt = d.map(e => e.msg || JSON.stringify(e)).join('; ');
+            else if (d) txt = JSON.stringify(d);
+          } catch (_) {}
+          throw new Error(txt || 'Analyze failed');
+        }
+        payload = await resp.json();
+        renderPredictions();
+        setStatus(`Готово. Session: ${payload.session_id}`, 'ok');
+      } catch (e) {
+        setStatus(`Ошибка: ${e.message}`, 'error');
+      }
+    };
+  </script>
+</body>
+</html>
